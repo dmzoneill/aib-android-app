@@ -1,232 +1,354 @@
 package ie.aib.entities;
 
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import ie.aib.web.WebHelper;
 
-public class Payee
-{
-	private String name;
-	private String paymentType;
-	private String referenceNumber;
-	private String NSC;
-	private String accountNumber;
-	
-	private String ammendToken;
-	private String ammendBillkey;
-	private String ammendBillType;
-	
-	private String deleteToken;
-	private String deleteBillkey;
-	private String deleteBillType;
-	
-	private String selectToken;
-	private String deletedBillkey;
-	
-	public Payee( String name, String type, String ref, String NSC , String accnum , String options )
-	{
-		this.name = name;
-		this.paymentType = type;
-		this.referenceNumber = ref;
-		this.NSC = NSC;
-		this.accountNumber = accnum;
-		
-		int count = 0;
-		
-		Pattern forms = Pattern.compile( "<form[^>]*>(.*?)</form>" , Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL );
-		Matcher matcher = forms.matcher( options );
+/** A saved payee, including the tokens scraped from its option forms. */
+public final class Payee {
+  /** Quote-separated value on a hidden input with type, name, and value. */
+  private static final int QUOTED_VALUE = 5;
 
-		while ( matcher.find() )
-		{
-			Pattern inputs = Pattern.compile( "<input[^>]*>" , Pattern.CASE_INSENSITIVE | Pattern.MULTILINE | Pattern.DOTALL );
-			Matcher inputsMatch = inputs.matcher( matcher.group() );
-			
-			while ( inputsMatch.find() )
-			{
-				if( count == 0 )
-				{
-					if( inputsMatch.group().contains( "Token" ) )
-					{
-						String[] bits = inputsMatch.group().split( "\"" );
-						this.ammendToken = bits[5];
-					}
-					else if( inputsMatch.group().contains( "billkey" ) )
-					{
-						String[] bits = inputsMatch.group().split( "\"" );
-						this.ammendBillkey = bits[5];
-					}
-					else if( inputsMatch.group().contains( "billtype" ) )
-					{
-						String[] bits = inputsMatch.group().split( "\"" );
-						this.ammendBillkey = bits[5];
-					}					
-				}
-				
-				if( count == 1 )
-				{
-					if( inputsMatch.group().contains( "Token" ) )
-					{
-						String[] bits = inputsMatch.group().split( "\"" );
-						this.deleteToken = bits[5];
-					}
-					else if( inputsMatch.group().contains( "billkey" ) )
-					{
-						String[] bits = inputsMatch.group().split( "\"" );
-						this.deleteBillkey = bits[5];
-					}
-					else if( inputsMatch.group().contains( "billtype" ) )
-					{
-						String[] bits = inputsMatch.group().split( "\"" );
-						this.deleteBillType = bits[5];
-					}					
-				}
-				
-				if( count == 2 )
-				{
-					if( inputsMatch.group().contains( "Token" ) )
-					{
-						String[] bits = inputsMatch.group().split( "\"" );
-						this.deleteToken = bits[5];
-					}
-					else if( inputsMatch.group().contains( "selectedBill" ) )
-					{
-						String[] bits = inputsMatch.group().split( "\"" );
-						this.deleteBillkey = bits[5];
-					}									
-				}
-			}
-			
-			count++;
-		}
-		
-	}
+  /** Payee display name. */
+  private String name;
 
-	public String getName()
-	{
-		return name;
-	}
+  /** Payment type label. */
+  private String paymentType;
 
-	public void setName( String name )
-	{
-		this.name = name;
-	}
+  /** Payee reference. */
+  private String referenceNumber;
 
-	public String getPaymentType()
-	{
-		return paymentType;
-	}
+  /** Sort code. */
+  private String nsc;
 
-	public void setPaymentType( String paymentType )
-	{
-		this.paymentType = paymentType;
-	}
+  /** Account number. */
+  private String accountNumber;
 
-	public String getReferenceNumber()
-	{
-		return referenceNumber;
-	}
+  /** Token posted when amending the payee. */
+  private String ammendToken;
 
-	public void setReferenceNumber( String referenceNumber )
-	{
-		this.referenceNumber = referenceNumber;
-	}
+  /** Bill key posted when amending the payee. */
+  private String ammendBillkey;
 
-	public String getNSC()
-	{
-		return NSC;
-	}
+  /** Bill type posted when amending the payee. */
+  private String ammendBillType;
 
-	public void setNSC( String nSC )
-	{
-		NSC = nSC;
-	}
+  /** Token posted when deleting the payee. */
+  private String deleteToken;
 
-	public String getAccountNumber()
-	{
-		return accountNumber;
-	}
+  /** Bill key posted when deleting the payee. */
+  private String deleteBillkey;
 
-	public void setAccountNumber( String accountNumber )
-	{
-		this.accountNumber = accountNumber;
-	}
+  /** Bill type posted when deleting the payee. */
+  private String deleteBillType;
 
-	public String getAmmendToken()
-	{
-		return ammendToken;
-	}
+  /** Token posted when selecting the payee. */
+  private String selectToken;
 
-	public void setAmmendToken( String ammendToken )
-	{
-		this.ammendToken = ammendToken;
-	}
+  /** Bill key of a payee that was deleted. */
+  private String deletedBillkey;
 
-	public String getAmmendBillkey()
-	{
-		return ammendBillkey;
-	}
+  /**
+   * Stores the visible fields and reads amend, delete, and select tokens.
+   *
+   * @param payeeName display name
+   * @param kind payment type
+   * @param reference reference number
+   * @param sortCode sort code
+   * @param account account number
+   * @param options HTML fragment that holds the option forms
+   */
+  public Payee(
+      final String payeeName,
+      final String kind,
+      final String reference,
+      final String sortCode,
+      final String account,
+      final String options) {
+    this.name = payeeName;
+    this.paymentType = kind;
+    this.referenceNumber = reference;
+    this.nsc = sortCode;
+    this.accountNumber = account;
 
-	public void setAmmendBillkey( String ammendBillkey )
-	{
-		this.ammendBillkey = ammendBillkey;
-	}
+    int count = 0;
+    for (String form : WebHelper.htmlElements(options, "form")) {
+      for (String input : WebHelper.htmlOpenTags(form, "input")) {
+        if (count == 0) {
+          readAmend(input);
+        }
+        if (count == 1) {
+          readDelete(input);
+        }
+        if (count == 2) {
+          readSelect(input);
+        }
+      }
+      count++;
+    }
+  }
 
-	public String getAmmendBillType()
-	{
-		return ammendBillType;
-	}
+  /**
+   * Payee display name.
+   *
+   * @return the name
+   */
+  public String getName() {
+    return name;
+  }
 
-	public void setAmmendBillType( String ammendBillType )
-	{
-		this.ammendBillType = ammendBillType;
-	}
+  /**
+   * Replaces the display name.
+   *
+   * @param value new name
+   */
+  public void setName(final String value) {
+    this.name = value;
+  }
 
-	public String getDeleteToken()
-	{
-		return deleteToken;
-	}
+  /**
+   * Payment type label.
+   *
+   * @return the payment type
+   */
+  public String getPaymentType() {
+    return paymentType;
+  }
 
-	public void setDeleteToken( String deleteToken )
-	{
-		this.deleteToken = deleteToken;
-	}
+  /**
+   * Replaces the payment type.
+   *
+   * @param value new payment type
+   */
+  public void setPaymentType(final String value) {
+    this.paymentType = value;
+  }
 
-	public String getDeleteBillkey()
-	{
-		return deleteBillkey;
-	}
+  /**
+   * Payee reference.
+   *
+   * @return the reference
+   */
+  public String getReferenceNumber() {
+    return referenceNumber;
+  }
 
-	public void setDeleteBillkey( String deleteBillkey )
-	{
-		this.deleteBillkey = deleteBillkey;
-	}
+  /**
+   * Replaces the reference.
+   *
+   * @param value new reference
+   */
+  public void setReferenceNumber(final String value) {
+    this.referenceNumber = value;
+  }
 
-	public String getDeleteBillType()
-	{
-		return deleteBillType;
-	}
+  /**
+   * Sort code.
+   *
+   * @return the sort code
+   */
+  public String getNSC() {
+    return nsc;
+  }
 
-	public void setDeleteBillType( String deleteBillType )
-	{
-		this.deleteBillType = deleteBillType;
-	}
+  /**
+   * Replaces the sort code.
+   *
+   * @param value new sort code
+   */
+  public void setNSC(final String value) {
+    this.nsc = value;
+  }
 
-	public String getSelectToken()
-	{
-		return selectToken;
-	}
+  /**
+   * Account number.
+   *
+   * @return the account number
+   */
+  public String getAccountNumber() {
+    return accountNumber;
+  }
 
-	public void setSelectToken( String selectToken )
-	{
-		this.selectToken = selectToken;
-	}
+  /**
+   * Replaces the account number.
+   *
+   * @param value new account number
+   */
+  public void setAccountNumber(final String value) {
+    this.accountNumber = value;
+  }
 
-	public String getDeletedBillkey()
-	{
-		return deletedBillkey;
-	}
+  /**
+   * Token posted when amending the payee.
+   *
+   * @return the amend token
+   */
+  public String getAmmendToken() {
+    return ammendToken;
+  }
 
-	public void setDeletedBillkey( String deletedBillkey )
-	{
-		this.deletedBillkey = deletedBillkey;
-	}
+  /**
+   * Replaces the amend token.
+   *
+   * @param value new amend token
+   */
+  public void setAmmendToken(final String value) {
+    this.ammendToken = value;
+  }
+
+  /**
+   * Bill key posted when amending the payee.
+   *
+   * @return the amend bill key
+   */
+  public String getAmmendBillkey() {
+    return ammendBillkey;
+  }
+
+  /**
+   * Replaces the amend bill key.
+   *
+   * @param value new amend bill key
+   */
+  public void setAmmendBillkey(final String value) {
+    this.ammendBillkey = value;
+  }
+
+  /**
+   * Bill type posted when amending the payee.
+   *
+   * @return the amend bill type
+   */
+  public String getAmmendBillType() {
+    return ammendBillType;
+  }
+
+  /**
+   * Replaces the amend bill type.
+   *
+   * @param value new amend bill type
+   */
+  public void setAmmendBillType(final String value) {
+    this.ammendBillType = value;
+  }
+
+  /**
+   * Token posted when deleting the payee.
+   *
+   * @return the delete token
+   */
+  public String getDeleteToken() {
+    return deleteToken;
+  }
+
+  /**
+   * Replaces the delete token.
+   *
+   * @param value new delete token
+   */
+  public void setDeleteToken(final String value) {
+    this.deleteToken = value;
+  }
+
+  /**
+   * Bill key posted when deleting the payee.
+   *
+   * @return the delete bill key
+   */
+  public String getDeleteBillkey() {
+    return deleteBillkey;
+  }
+
+  /**
+   * Replaces the delete bill key.
+   *
+   * @param value new delete bill key
+   */
+  public void setDeleteBillkey(final String value) {
+    this.deleteBillkey = value;
+  }
+
+  /**
+   * Bill type posted when deleting the payee.
+   *
+   * @return the delete bill type
+   */
+  public String getDeleteBillType() {
+    return deleteBillType;
+  }
+
+  /**
+   * Replaces the delete bill type.
+   *
+   * @param value new delete bill type
+   */
+  public void setDeleteBillType(final String value) {
+    this.deleteBillType = value;
+  }
+
+  /**
+   * Token posted when selecting the payee.
+   *
+   * @return the select token
+   */
+  public String getSelectToken() {
+    return selectToken;
+  }
+
+  /**
+   * Replaces the select token.
+   *
+   * @param value new select token
+   */
+  public void setSelectToken(final String value) {
+    this.selectToken = value;
+  }
+
+  /**
+   * Bill key of a payee that was deleted.
+   *
+   * @return the deleted bill key
+   */
+  public String getDeletedBillkey() {
+    return deletedBillkey;
+  }
+
+  /**
+   * Replaces the deleted bill key.
+   *
+   * @param value new deleted bill key
+   */
+  public void setDeletedBillkey(final String value) {
+    this.deletedBillkey = value;
+  }
+
+  private void readAmend(final String input) {
+    if (input.contains("Token")) {
+      this.ammendToken = quoted(input);
+    } else if (input.contains("billkey")) {
+      this.ammendBillkey = quoted(input);
+    } else if (input.contains("billtype")) {
+      this.ammendBillkey = quoted(input);
+    }
+  }
+
+  private void readDelete(final String input) {
+    if (input.contains("Token")) {
+      this.deleteToken = quoted(input);
+    } else if (input.contains("billkey")) {
+      this.deleteBillkey = quoted(input);
+    } else if (input.contains("billtype")) {
+      this.deleteBillType = quoted(input);
+    }
+  }
+
+  private void readSelect(final String input) {
+    if (input.contains("Token")) {
+      this.deleteToken = quoted(input);
+    } else if (input.contains("selectedBill")) {
+      this.deleteBillkey = quoted(input);
+    }
+  }
+
+  private static String quoted(final String input) {
+    return input.split("\"")[QUOTED_VALUE];
+  }
 }
