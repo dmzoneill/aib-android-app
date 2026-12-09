@@ -28,6 +28,7 @@ import org.apache.http.conn.scheme.SchemeRegistry;
 import org.apache.http.cookie.Cookie;
 import org.apache.http.impl.client.DefaultHttpClient;
 import org.apache.http.impl.conn.SingleClientConnManager;
+import org.apache.http.message.BasicNameValuePair;
 import org.apache.http.params.BasicHttpParams;
 import org.apache.http.params.CoreProtocolPNames;
 import org.apache.http.params.HttpParams;
@@ -323,7 +324,7 @@ public final class WebHelper {
         }
 
         List<String> pacDigits =
-            htmlBetween(
+            htmlBetweenLine(
                 quickPayForm, // .
                 "<strong>Digit", // .
                 "</strong>");
@@ -430,17 +431,17 @@ public final class WebHelper {
         }
 
         List<String> pac1Labels =
-            htmlBetween(
+            htmlBetweenLine(
                 this.result, // .
                 "<label for=\"digit1\"><strong>Digit ", // .
                 "</strong></label>");
         List<String> pac2Labels =
-            htmlBetween(
+            htmlBetweenLine(
                 this.result, // .
                 "<label for=\"digit2\"><strong>Digit ", // .
                 "</strong></label>");
         List<String> pac3Labels =
-            htmlBetween(
+            htmlBetweenLine(
                 this.result, // .
                 "<label for=\"digit3\"><strong>Digit ", // .
                 "</strong></label>");
@@ -503,7 +504,7 @@ public final class WebHelper {
     if (this.postRequest(this.baseUrl + this.pageLogin, this.postFields)) {
       if (this.result.contains("continue to account overview")) {
         List<String> tokenValues =
-            htmlBetween(
+            htmlBetweenLine(
                 this.result, // .
                 "id=\"transactionToken\" value=\"", // .
                 "\"><input");
@@ -793,7 +794,7 @@ public final class WebHelper {
   }
 
   private void addField(final String name, final String value) {
-    addField(name, value);
+    this.postFields.add(new BasicNameValuePair(name, value));
   }
 
   /**
@@ -1055,6 +1056,43 @@ public final class WebHelper {
       int closeAt = indexOfIgnoreCase(html, close, openAt + open.length());
       if (closeAt < 0) {
         break;
+      }
+      int end = closeAt + close.length();
+      found.add(html.substring(openAt, end));
+      from = end;
+    }
+    return found;
+  }
+
+  /**
+   * Spans from a prefix through the first close on the same line.
+   *
+   * <p>A newline ends the attempt. A later line can still match.
+   *
+   * @param html page text
+   * @param open opening literal
+   * @param close closing literal
+   * @return each span, in order
+   */
+  public static List<String> htmlBetweenLine(
+      final String html, // .
+      final String open, // .
+      final String close) {
+    List<String> found = new ArrayList<String>();
+    int from = 0;
+    while (from < html.length()) {
+      int openAt = indexOfIgnoreCase(html, open, from);
+      if (openAt < 0) {
+        break;
+      }
+      int closeAt = indexOfIgnoreCase(html, close, openAt + open.length());
+      if (closeAt < 0) {
+        break;
+      }
+      int newline = html.indexOf('\n', openAt);
+      if (newline >= 0 && closeAt >= newline) {
+        from = newline + 1;
+        continue;
       }
       int end = closeAt + close.length();
       found.add(html.substring(openAt, end));

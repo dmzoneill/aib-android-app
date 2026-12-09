@@ -5,11 +5,13 @@ import static org.junit.Assert.assertTrue;
 
 import ie.aib.entities.Payee;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.http.NameValuePair;
 import org.junit.Test;
 
 /** Extraction behaviour compared with the previous regular expressions. */
@@ -218,6 +220,79 @@ public final class WebHelperHtmlTest {
     assertEquals("MO", field(helper, "tokenStandingOrders"));
     assertEquals("OVER", field(helper, "tokenPaymentLogExpanded"));
     assertEquals(null, field(helper, "tokenLogout"));
+  }
+
+  /**
+   * A sub-nav reuses the main menu list after the first match.
+   *
+   * <p>The old loop stops with break, so group() stays valid.
+   *
+   * <p>It throws only when the main menu was never found.
+   */
+  @Test
+  public void subNavWithoutMainMenuThrows() throws Exception {
+    WebHelper helper = WebHelper.getInstance();
+    setResult(helper, "<div class=\"subNavDivlet\"><ul><li>x</li></ul></div>");
+    try {
+      helper.getTokens();
+      throw new AssertionError("expected no match");
+    } catch (IllegalStateException ex) {
+      assertEquals("No match available", ex.getMessage());
+    }
+  }
+
+  /** Posted fields are stored, and quick pay does not recurse. */
+  @Test
+  public void addFieldStoresThePair() throws Exception {
+    WebHelper helper = WebHelper.getInstance();
+    Field post = WebHelper.class.getDeclaredField("postFields");
+    post.setAccessible(true);
+    List<NameValuePair> fields = new ArrayList<NameValuePair>();
+    post.set(helper, fields);
+    Method add =
+        WebHelper.class.getDeclaredMethod(
+            "addField", // .
+            String.class, // .
+            String.class);
+    add.setAccessible(true);
+    add.invoke(helper, "transferType", "bill");
+    assertEquals(1, fields.size());
+    assertEquals("transferType", fields.get(0).getName());
+    assertEquals("bill", fields.get(0).getValue());
+
+    helper.changeQuickPayOptions("bill");
+    Object saved = post.get(helper);
+    assertTrue(saved instanceof List);
+    List<?> written = (List<?>) saved;
+    Object last = written.get(written.size() - 1);
+    assertTrue(last instanceof NameValuePair);
+    assertEquals("bill", ((NameValuePair) last).getValue());
+  }
+
+  /** Digit labels keep the first same-line match, as the old loop did. */
+  @Test
+  public void firstPacLabelWinsAndNewlineStopsTheMatch() {
+    String open = "<label for=\"digit1\"><strong>Digit ";
+    String close = "</strong></label>";
+    String page =
+        "<label for=\"digit1\"><strong>Digit 4</strong></label>"
+            + "<label for=\"digit1\"><strong>Digit 9</strong></label>";
+    List<String> labels = WebHelper.htmlBetweenLine(page, open, close);
+    assertEquals(2, labels.size());
+    assertTrue(labels.get(0).contains("Digit 4"));
+    String split = "<strong>Digit 4\n</strong>";
+    List<String> stopped =
+        WebHelper.htmlBetweenLine(
+            split, // .
+            "<strong>Digit", // .
+            "</strong>");
+    List<String> crossed =
+        WebHelper.htmlBetween(
+            split, // .
+            "<strong>Digit", // .
+            "</strong>");
+    assertTrue(stopped.isEmpty());
+    assertEquals(1, crossed.size());
   }
 
   /** A long unclosed tag finishes quickly and does not throw. */
